@@ -1,6 +1,8 @@
 param([string]$Repository = 'aaAarJimedes/desktop-workbench', [string]$ReleaseTag)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+. "$root\package-files.ps1"
+Confirm-TestedFiles
 $exe = Join-Path $root 'build\Workbench.exe'
 if (!(Test-Path -LiteralPath $exe)) { throw 'Run build.ps1 -Test first.' }
 if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Invalid repository name' }
@@ -15,8 +17,8 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
 try {
-    foreach ($entry in @(@('build\Workbench.exe','Workbench.exe'), @('build\Workbench.Contracts.dll','Workbench.Contracts.dll'), @('README.md','README.md'), @('assets\workbench.png','assets/workbench.png'))) {
-        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $root $entry[0]), $entry[1], [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    foreach ($entry in $files) {
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $root $entry[0]), $entry[1].Replace('\','/'), [IO.Compression.CompressionLevel]::Optimal) | Out-Null
     }
 } finally { $archive.Dispose() }
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()

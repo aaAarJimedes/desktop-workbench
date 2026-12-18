@@ -9,6 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and test
         shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: .\build.ps1 -Test
       - name: Package
         shell: powershell

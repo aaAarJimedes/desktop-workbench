@@ -149,7 +149,7 @@ namespace Workbench {
     public sealed class TunnelSession : IDisposable {
         readonly object gate=new object();readonly TunnelProfile profile;
         readonly Func<TunnelProfile,ITunnelProcess> launch;readonly Func<int,bool> proxy;
-        ITunnelProcess child;bool desired,disposed;int failures;DateTime started,retry;
+        ITunnelProcess child;bool desired,disposed;int failures;DateTime started,retry,checkProxy;
         string status="已停止",detail="点击启动，为服务器提供本机代理出口。";
         public TunnelSession(TunnelProfile p,Func<TunnelProfile,ITunnelProcess> factory,Func<int,bool> probe) {profile=p.Copy();profile.Validate();launch=factory;proxy=probe;}
         public TunnelSession(TunnelProfile p):this(p,x=>new SshTunnelProcess(x),TunnelCommand.LocalProxy){}
@@ -169,13 +169,21 @@ namespace Workbench {
                 if(child!=null) {
                     if(child.Failure!=TunnelFailure.None){Failed(child.Failure,now);return;}
                     if(!child.Alive){Failed(TunnelFailure.Transport,now);return;}
-                    if(child.Confirmed){if((now-started).TotalSeconds>60)failures=0;status="隧道已建立";detail="服务器回环端口 → 本机代理；可点击外网测试验证出口。";return;}
+                    if(child.Confirmed){
+                        if((now-started).TotalSeconds>60)failures=0;
+                        if(now<checkProxy)return;
+                        checkProxy=now.AddSeconds(10);
+                        if(!proxy(profile.LocalPort)){
+                            status="代理暂不可用";detail="SSH 保持连接，等待本机代理端口 "+profile.LocalPort+" 恢复。";return;
+                        }
+                        status="隧道已建立";detail="服务器回环端口 → 本机代理；可点击外网测试验证出口。";return;
+                    }
                     if((now-started).TotalSeconds>25){Failed(TunnelFailure.Transport,now);return;}
                     return;
                 }
                 if(now<retry)return;
-                if(!proxy(profile.LocalPort)){status="等待本机代理";detail="127.0.0.1:"+profile.LocalPort+" 未监听；请启动 Clash 或配置对应代理。";retry=now.AddSeconds(10);return;}
-                try {child=launch(profile);started=now;status="正在连接";detail="严格验证服务器身份并建立远端转发。";}
+                if(!proxy(profile.LocalPort)){status="等待本机代理";detail="127.0.0.1:"+profile.LocalPort+" 未监听，请检查网络代理。";retry=now.AddSeconds(10);return;}
+                try {child=launch(profile);started=now;checkProxy=DateTime.MinValue;status="正在连接";detail="严格验证服务器身份并建立远端转发。";}
                 catch {Failed(TunnelFailure.Transport,now);}
             }
         }

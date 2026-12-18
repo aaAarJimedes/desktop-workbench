@@ -47,7 +47,7 @@ namespace Workbench {
         public static string Normalize(string name){return (name??"").Trim().ToLowerInvariant().Replace(".exe","");}
         // Protect the foreground application family, including browser child processes.
         public static HashSet<int> Protected(List<MemoryProcess> all,int self,int foreground) {
-            var ids=new HashSet<int>();var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var ids=new HashSet<int>();var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase){"mihomo.exe","mihomo"};
             foreach(var p in all)if(p.Id==self||p.Id==foreground){ids.Add(p.Id);names.Add(p.Name);}
             ids.Add(self);ids.Add(foreground);
             bool changed;

@@ -41,6 +41,11 @@ class TunnelTests {
             fake.Error=TunnelFailure.PortBusy;s.Tick(now.AddSeconds(25));Check(!s.Snapshot().Desired&&fake.Disposed,"port collision suspends retries without killing external process");
             s.Start();s.Tick(now.AddSeconds(26));s.Stop();Check(fake.Disposed&&!s.Snapshot().Desired,"manual stop releases owned process");s.Tick(now.AddSeconds(100));Check(launches==3,"manual stop remains stopped");
         }
+        using(var s=new TunnelSession(p,x=>fake=new FakeTunnel{Ready=true},port=>proxy)){
+            s.Start();s.Tick(now);s.Tick(now.AddSeconds(1));var first=fake;
+            proxy=false;s.Tick(now.AddSeconds(12));Check(s.Snapshot().Connected&&s.Snapshot().Status=="代理暂不可用"&&!first.Disposed,"proxy outage preserves the SSH channel");
+            proxy=true;s.Tick(now.AddSeconds(23));Check(s.Snapshot().Status=="隧道已建立"&&fake==first,"proxy recovery reuses the live SSH channel");
+        }
         using(var s=new TunnelSession(p,x=>fake=new FakeTunnel(),port=>true)){s.Start();s.Tick(now);s.Tick(now.AddSeconds(26));Check(fake.Disposed&&s.Snapshot().Status=="等待重连","unconfirmed startup times out");}
         using(var s=new TunnelSession(p,x=>fake=new FakeTunnel{Error=TunnelFailure.HostKey},port=>true)){s.Start();s.Tick(now);s.Tick(now.AddSeconds(1));Check(!s.Snapshot().Desired,"host key mismatch requires intervention");}
         string response="WB_LISTEN_BEGIN\n 1: 0100007F:46A0 00000000:0000 0A rest\nWB_LISTEN_END\nWB_Example 200 0 exit=0\nWB_OpenAI 401 0 exit=0\nWB_GitHub 403 0 exit=0\n";

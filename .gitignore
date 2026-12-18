@@ -11,6 +11,15 @@ settings.json
 tunnels.json
 optimization.json
 organizer.json*
+proxy.dat*
+profiles.yaml
+clash-verge.yaml
+verge.yaml
+cache.db
+ruleset/
+profiles/
+*.mmdb
+*.nupkg
 credentials*
 *.pem
 *.key

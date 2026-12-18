@@ -1,4 +1,4 @@
-param([switch]$Test, [switch]$SkipDeploy)
+param([switch]$Test, [switch]$SkipDeploy, [switch]$KeepRunning)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $build = Join-Path $root 'build'
@@ -6,7 +6,10 @@ New-Item -ItemType Directory -Force -Path $build | Out-Null
 $marker = Join-Path $build 'tested-build.json'
 if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$refs = @('/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Web.Extensions.dll','/r:System.Security.dll','/r:Microsoft.CSharp.dll')
+& "$root\dependencies.ps1"
+. "$root\package-files.ps1"
+$refs = @('/codepage:65001','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Web.Extensions.dll','/r:System.Security.dll','/r:Microsoft.CSharp.dll')
+$proxy = @("/r:$build\YamlDotNet.dll","$root\ProxyProfiles.cs","$root\ProxyManager.cs","$root\ProxyCore.cs","$root\ProxyTool.cs")
 & $compiler /nologo /target:exe /out:"$build\IconBuilder.exe" /r:System.Drawing.dll "$root\IconBuilder.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Icon compiler failed' }
 & "$build\IconBuilder.exe" "$root\assets"
@@ -14,7 +17,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed' }
 & $compiler /nologo /target:library /out:"$build\Workbench.Contracts.dll" @refs "$root\Contracts.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Contract compilation failed' }
 $src = @("$root\NativeProcess.cs","$root\DataLocation.cs","$root\Network.cs","$root\Monitor.cs","$root\CampusTool.cs","$root\Tunnels.cs","$root\TunnelTool.cs","$root\MemoryOptimization.cs","$root\OptimizationTool.cs","$root\Organizer.cs","$root\OrganizerTools.cs","$root\Runtime.cs","$root\Program.cs","$root\AssemblyInfo.cs")
-& $compiler /nologo /target:winexe /out:"$build\Workbench.exe" /win32icon:"$root\assets\workbench.ico" "/resource:$root\assets\workbench.ico,Workbench.Icon.ico" /r:"$build\Workbench.Contracts.dll" @refs @src
+& $compiler /nologo /target:winexe /out:"$build\Workbench.exe" /win32icon:"$root\assets\workbench.ico" "/resource:$root\assets\workbench.ico,Workbench.Icon.ico" /r:"$build\Workbench.Contracts.dll" @refs @src @proxy
 if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed' }
 if ($Test) {
     & $compiler /nologo /target:exe /out:"$build\Tests.exe" @refs "$root\DataLocation.cs" "$root\Network.cs" "$root\Monitor.cs" "$root\Tests.cs"
@@ -45,9 +48,13 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw 'Organizer view test compilation failed' }
     & "$build\OrganizerViewTests.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Organizer view tests failed' }
+    & $compiler /nologo /target:exe /out:"$build\ProxyTests.exe" /r:"$build\Workbench.Contracts.dll" @refs @proxy "$root\DataLocation.cs" "$root\NativeProcess.cs" "$root\Runtime.cs" "$root\Organizer.cs" "$root\OrganizerTools.cs" "$root\ProxyTests.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Proxy test compilation failed' }
+    & "$build\ProxyTests.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Proxy tests failed' }
     $tested = [ordered]@{}
-    foreach ($name in @('Workbench.exe','Workbench.Contracts.dll')) { $tested[$name] = (Get-FileHash -LiteralPath (Join-Path $build $name)).Hash }
+    foreach ($name in $binaries) { $tested[$name] = (Get-FileHash -LiteralPath (Join-Path $build $name)).Hash }
     [IO.File]::WriteAllText($marker, ($tested | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
-    if (!$SkipDeploy -and (Test-Path -LiteralPath (Join-Path $root 'deploy.local.json'))) { & "$root\deploy.ps1" }
+    if (!$SkipDeploy -and (Test-Path -LiteralPath (Join-Path $root 'deploy.local.json'))) { & "$root\deploy.ps1" -KeepRunning:$KeepRunning }
 }
 Write-Output "Built: $build\Workbench.exe"
